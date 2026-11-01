@@ -196,11 +196,12 @@ jobs:
           path: logs/*.age
           retention-days: 14
 
-  # Known vulnerabilities (govulncheck) and static analysis (staticcheck).
+  # Known vulnerabilities (govulncheck, on each platform a release builds,
+  # held to the OpenVEX statements) and static analysis (staticcheck).
   scan:
     needs: resolve
     runs-on: ${{ inputs.ubuntu || 'ubuntu-latest' }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     environment:
       name: ci
       deployment: false

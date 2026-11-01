@@ -40,6 +40,17 @@ gh attestation verify "oci://$image" --repo Vishisht16/Syg --signer-workflow "$s
   --predicate-type https://spdx.dev/Document/v2.3 > /dev/null \
   || fail "the image's SBOM does not verify against $signer"
 ok "provenance and SBOM attested by $workflow"
+# With DIST, the release's OpenVEX document, if it has one, is attested for
+# the image too, as it is for the archives.
+vex=$dist/syg_$version.openvex.json
+if [ -n "$dist" ] && [ -f "$vex" ]; then
+  gh attestation verify "oci://$image" --repo Vishisht16/Syg --signer-workflow "$signer" \
+    --predicate-type https://openvex.dev/ns/v0.2.0 --format json > "$work/vex.json" \
+    || fail "the image has no OpenVEX attestation signed by $signer"
+  jq -e --slurpfile doc "$vex" '.[0].verificationResult.statement.predicate == $doc[0]' "$work/vex.json" > /dev/null \
+    || fail "the image's OpenVEX attestation is not $(basename "$vex")"
+  ok "the OpenVEX document attested for the image by $workflow"
+fi
 
 platforms=$(docker manifest inspect "$image" | jq -r '[.manifests[].platform | .os + "/" + .architecture] | sort | join(" ")')
 [ "$platforms" = "linux/amd64 linux/arm64" ] || fail "the image holds ${platforms:-no platform}, not linux/amd64 and linux/arm64"

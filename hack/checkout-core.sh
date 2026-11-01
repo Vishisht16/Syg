@@ -17,7 +17,12 @@ basic=$(printf 'x-access-token:%s' "$CORE_READ_TOKEN" | base64 | tr -d '\n')
 echo "::add-mask::$basic"
 what=(--depth 1 --no-tags)
 if [ "${2:-}" = tags ]; then what=(--tags); fi
+# A tag is fetched as itself, so that the build stamps its binaries with the
+# tag's version (go version -m: v1.0.0, not a pseudo-version of the commit),
+# which the SBOMs and the OpenVEX statements then name.
+refspec=$ref
+case $ref in refs/tags/*) refspec="+$ref:$ref" ;; esac
 git -c init.defaultBranch=main init -q core
 git -C core -c "http.extraheader=AUTHORIZATION: basic $basic" \
-  fetch -q "${what[@]}" -- https://github.com/Vishisht16/Syg-Core.git "$ref"
+  fetch -q "${what[@]}" -- https://github.com/Vishisht16/Syg-Core.git "$refspec"
 git -C core -c advice.detachedHead=false checkout -q FETCH_HEAD

@@ -111,6 +111,19 @@ the provenance and the source statement say:
 signature when cosign 3 or newer is installed. setup-syg checks the checksum
 and the provenance.
 
+## Known vulnerabilities
+
+Each release carries `syg_1.0.0.openvex.json`, an [OpenVEX](https://openvex.dev)
+document that says what every advisory a scanner reports for Syg means for
+it, signed like the other files and attested for each archive, package and
+the image. A release is not published unless every advisory govulncheck
+finds has a statement made against the module version the release links.
+Scanners that read OpenVEX apply it, for example `trivy rootfs --vex
+syg_1.0.0.openvex.json .`, and `gh attestation verify` with `--predicate-type
+https://openvex.dev/ns/v0.2.0` checks it is the one the release built. How the
+statements are made and checked:
+[security](https://syg.vishisht.tech/security.html#known-vulnerabilities).
+
 ## What Syg does not do
 
 Syg never applies anything to a cluster. `syg snapshot` is the only command

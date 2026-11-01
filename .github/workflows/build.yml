@@ -112,6 +112,19 @@ jobs:
           jq -n --arg tag "$TAG" --arg commit "$(git rev-parse HEAD)" --arg go "$(go env GOVERSION)" \
             --arg flags "-trimpath -ldflags=$flags" \
             '{module: "github.com/vishisht16/syg", tag: $tag, commit: $commit, go: $go, cgo: "0", flags: $flags}' > ../meta/source.json
+      - name: vulnerabilities
+        # The advisories govulncheck finds reaching the source as each
+        # platform builds it, every one held to its OpenVEX statement in
+        # hack/vex.json (hack/ci.sh vuln: an advisory without one, or a
+        # statement made against another version, fails the release); then
+        # the release's OpenVEX document, for the binaries as built: their
+        # module versions must be the ones the statements were made against.
+        working-directory: core
+        run: |
+          if [ ! -f hack/vex.py ]; then echo "no OpenVEX statements at $TAG"; exit 0; fi
+          bash hack/ci.sh vuln
+          python3 hack/vex.py render --version "${TAG#v}" --binary ../bin/linux-amd64/syg \
+            --timestamp "$(git log -1 --format=%cI)" --out "../dist/syg_${TAG#v}.openvex.json"
       - name: release notes
         working-directory: core
         run: python3 hack/release-notes.py "$TAG" > ../meta/notes.md
@@ -215,9 +228,27 @@ jobs:
             dist/syg-*.rpm
           predicate-type: https://syg.vishisht.tech/attestations/source/v1
           predicate-path: meta/source.json
+      - id: version
+        run: echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+      # The OpenVEX document, attested for every archive and package: what
+      # each advisory govulncheck reports means for Syg, signed by this
+      # workflow, as `gh attestation verify --predicate-type
+      # https://openvex.dev/ns/v0.2.0` reads it.
+      - if: ${{ hashFiles('dist/*.openvex.json') != '' }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/syg_*.tar.gz
+            dist/syg_*.zip
+            dist/syg_*.deb
+            dist/syg-*.rpm
+          predicate-type: https://openvex.dev/ns/v0.2.0
+          predicate-path: dist/syg_${{ steps.version.outputs.version }}.openvex.json
       - name: the attestations, as a release file
-        # Both bundles, one per line, for offline verification and for
-        # Scorecard, which looks for a .intoto.jsonl beside the release.
+        # The provenance and the source statement, one per line, for offline
+        # verification and for Scorecard, which looks for a .intoto.jsonl
+        # beside the release. The OpenVEX document is a release file of its
+        # own, and signed.
         env:
           PROVENANCE: ${{ steps.provenance.outputs.bundle-path }}
           SOURCE: ${{ steps.source.outputs.bundle-path }}
@@ -252,10 +283,14 @@ jobs:
           name: dist
           path: .
       - id: version
-        run: echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          vex="dist/syg_${TAG#v}.openvex.json"
+          if [ -f "$vex" ]; then echo "vex=$vex" >> "$GITHUB_OUTPUT"; fi
       - id: image
         uses: ./.github/actions/image
         with:
           version: ${{ steps.version.outputs.version }}
           image: ghcr.io/vishisht16/syg
           token: ${{ github.token }}
+          vex: ${{ steps.version.outputs.vex }}

@@ -85,12 +85,50 @@ jq -e --arg tag "v$version" '.[0].verificationResult.statement.predicate | .tag 
   "$work/source.json" > /dev/null || fail "the source statement does not name v$version and a commit"
 ok "source statement: $(jq -r '.[0].verificationResult.statement.predicate | .tag + " at " + .commit' "$work/source.json")"
 
-# Two SBOMs per archive.
+# Two SBOMs per archive, each naming Syg itself at the release's version, as
+# the binary records it (go version -m): scanners match the OpenVEX
+# statements to the binary by that version. A build from a checkout without
+# the tag records a pseudo-version instead (1.0.0-rc.4's did).
+purl="pkg:golang/github.com/vishisht16/syg@v$version"
 for a in "$dir"/syg_"$version"_*.tar.gz "$dir"/syg_"$version"_*.zip; do
-  jq -e '.spdxVersion' "$a.spdx.json" > /dev/null || fail "$(basename "$a").spdx.json is not SPDX"
-  jq -e '.bomFormat == "CycloneDX"' "$a.cdx.json" > /dev/null || fail "$(basename "$a").cdx.json is not CycloneDX"
+  b=$(basename "$a")
+  jq -e '.spdxVersion' "$a.spdx.json" > /dev/null || fail "$b.spdx.json is not SPDX"
+  jq -e '.bomFormat == "CycloneDX"' "$a.cdx.json" > /dev/null || fail "$b.cdx.json is not CycloneDX"
+  got=$(jq -r '[.packages[] | select(.name == "github.com/vishisht16/syg") | .versionInfo] | unique | join(" ")' "$a.spdx.json")
+  [ "$got" = "v$version" ] || fail "$b.spdx.json names github.com/vishisht16/syg at ${got:-no version}, not v$version"
+  got=$(jq -r '[.. | objects | select(.purl? and (.purl | tostring | startswith("pkg:golang/github.com/vishisht16/syg@"))) | .purl] | unique | join(" ")' "$a.cdx.json")
+  [ "$got" = "$purl" ] || fail "$b.cdx.json names ${got:-no Syg}, not $purl"
 done
-ok "SPDX and CycloneDX SBOMs for each archive"
+ok "SPDX and CycloneDX SBOMs for each archive, naming $purl"
+
+# The OpenVEX document, if the release has one (it has none when no advisory
+# needs a statement): signed and attested by the build workflow, OpenVEX
+# v0.2.0, and about this release's binaries.
+vex=syg_$version.openvex.json
+if [ -f "$dir/$vex" ]; then
+  cosign verify-blob "$dir/$vex" --bundle "$dir/$vex.sigstore.json" \
+    --certificate-identity-regexp "$identity" --certificate-oidc-issuer "$issuer" > /dev/null 2>&1 \
+    || fail "the signature of $vex does not verify against $identity"
+  jq -e --arg id "https://github.com/$repo/releases/download/v$version/$vex" --arg purl "$purl" '
+    .["@context"] == "https://openvex.dev/ns/v0.2.0" and .["@id"] == $id and .version >= 1
+    and (.author | length > 0) and (.timestamp | test("^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"))
+    and (.statements | length > 0)
+    and all(.statements[];
+      (.vulnerability.name | length > 0)
+      and (.products | length == 1 and .[0]["@id"] == $purl and .[0].identifiers.purl == $purl)
+      and (.status | IN("not_affected", "affected", "fixed", "under_investigation"))
+      and (.status != "not_affected" or ((.justification // "") != "" or (.impact_statement // "") != ""))
+      and (.status != "affected" or (.action_statement // "") != ""))' "$dir/$vex" > /dev/null \
+    || fail "$vex is not an OpenVEX v0.2.0 document whose statements are about $purl"
+  gh attestation verify "$dir/$archive" --repo "$repo" --signer-workflow "$signer" \
+    --predicate-type https://openvex.dev/ns/v0.2.0 --format json > "$work/vex.json" \
+    || fail "$archive has no OpenVEX attestation signed by $workflow"
+  jq -e --slurpfile doc "$dir/$vex" '.[0].verificationResult.statement.predicate == $doc[0]' "$work/vex.json" > /dev/null \
+    || fail "the OpenVEX attestation of $archive is not $vex"
+  ok "$vex: signed and attested by $workflow, $(jq '.statements | length' "$dir/$vex") statements about $purl"
+else
+  ok "no OpenVEX document: no advisory needs a statement"
+fi
 
 # The JSON output names its schema; the bash completion loads.
 "$syg" init "$work/m" --service api > /dev/null 2>&1

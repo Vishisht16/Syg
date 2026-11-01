@@ -2,9 +2,9 @@ name: image
 description: >
   The image of a release, from its Linux archives in dist/: built for amd64
   and arm64, pushed by digest with no tag, signed with cosign (keyless), and
-  attested, its provenance and its SBOM, in the registry. build.yml runs it
-  for a release, and rehearse.yml to rehearse one; the signatures name
-  whichever workflow ran it.
+  attested, its provenance, its SBOM and the release's OpenVEX document, in
+  the registry. build.yml runs it for a release, and rehearse.yml to rehearse
+  one; the signatures name whichever workflow ran it.
 inputs:
   version:
     description: "the release's version, e.g. 1.0.0"
@@ -15,6 +15,10 @@ inputs:
   token:
     description: "a token that can push to the registry"
     required: true
+  vex:
+    description: "the release's OpenVEX document, if it has one, attested for the image too"
+    required: false
+    default: ""
 outputs:
   digest:
     description: "the digest pushed, sha256:..."
@@ -90,4 +94,13 @@ runs:
         subject-digest: ${{ steps.push.outputs.digest }}
         predicate-type: https://spdx.dev/Document/v2.3
         predicate-path: image.spdx.json
+        push-to-registry: true
+    # The statements are about the binary the image holds, the archives' own.
+    - if: ${{ inputs.vex != '' }}
+      uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      with:
+        subject-name: ${{ inputs.image }}
+        subject-digest: ${{ steps.push.outputs.digest }}
+        predicate-type: https://openvex.dev/ns/v0.2.0
+        predicate-path: ${{ inputs.vex }}
         push-to-registry: true
