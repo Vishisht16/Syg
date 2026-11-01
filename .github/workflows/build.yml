@@ -144,7 +144,7 @@ jobs:
           done
       - name: packages
         run: |
-          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.43.0
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.48.0
           version=${TAG#v}
           mkdir -p pkg
           for arch in amd64 arm64; do

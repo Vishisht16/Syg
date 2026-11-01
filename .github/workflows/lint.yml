@@ -23,20 +23,20 @@ jobs:
         run: node --test relay/relay.test.js
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version: "1.26.10"
+          go-version: "1.27.3"
           cache: false
       - name: actionlint
         # Built from its module, which Go checks against the checksum database.
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -color
       - name: zizmor
-        # The workflows' security audit, 1.30.1, its image pinned by digest.
+        # The workflows' security audit: zizmor 1.31.1, its image pinned by digest.
         # Below medium it only suggests GitHub's newer `$/` form for this
         # repository's own workflows and action, which actionlint cannot read
         # yet. A finding it should not report is ignored where it is, with
         # the reason beside it.
         run: >-
           docker run --rm -v "$PWD:/repo:ro" -w /repo
-          ghcr.io/zizmorcore/zizmor@sha256:a2eb396d886c053073405c7a980f2139ba2248ec172243cfa3841e57196e8101
+          ghcr.io/zizmorcore/zizmor@sha256:42d409dbb851d4c5d35a058cf042b828bea1e3f2884378c526eb0974780e18d9
           --offline --min-severity medium .github
       - name: the install script, against a fake release
         # Any executable stands in for syg: the test is of the installer.
