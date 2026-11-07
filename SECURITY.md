@@ -30,9 +30,9 @@ A report is most useful with:
 
 ## Testing Syg: safe harbor
 
-Break it if you can, and tell us how. Fuzz it, feed it hostile modules,
-attack its language server, its installers and its release files. Security
-research done in good faith and within this policy is authorized:
+This policy covers security research on Syg: fuzzing it, feeding it hostile
+modules, and attacking its language server, its installers and its release
+files. Research done in good faith and within this policy is authorized:
 
 - we will not take legal action against you for it, or ask anyone else to;
   if someone else does, we will make it known that you acted within this
@@ -55,9 +55,9 @@ This policy covers what Syg owns. It cannot authorize anything against
 GitHub, Vercel or PostHog, whose own policies apply. If you are unsure
 whether something is covered, ask first: syg@vishisht.tech.
 
-What Syg went through before its release, what broke, and what has not been
-tested yet: [how Syg was tested](https://syg.vishisht.tech/testing.html). To
-test what comes next before it is released, write to syg@vishisht.tech.
+What was run against Syg before its release, what held, what broke and what
+has not been tested: [how Syg was tested](https://syg.vishisht.tech/testing.html).
+To test what comes next before it is released, write to syg@vishisht.tech.
 
 ## What is covered
 
@@ -79,53 +79,10 @@ open an issue for it.
 The latest release. A fix is not backported to earlier ones; upgrading is the
 fix.
 
-## Verifying a release
+## Verifying a release, and known vulnerabilities
 
-Every release is built by this repository's release workflow. A reusable
-workflow, `build.yml`, signs every file the build makes with cosign
-(keyless, tied to the workflow and recorded in Sigstore's transparency log),
-and attests the provenance of each archive, package and image. Its signing
-jobs run none of the build's code. To check that a download is one it built:
-
-```console
-$ gh attestation verify syg_1.0.0_linux_amd64.tar.gz --repo Vishisht16/Syg \
-    --signer-workflow Vishisht16/Syg/.github/workflows/build.yml
-```
-
-or, with cosign 3:
-
-```console
-$ cosign verify-blob syg_1.0.0_linux_amd64.tar.gz \
-    --bundle syg_1.0.0_linux_amd64.tar.gz.sigstore.json \
-    --certificate-identity-regexp '(?i)^https://github\.com/vishisht16/syg/\.github/workflows/build\.yml@refs/(heads/main|tags/v.+)$' \
-    --certificate-oidc-issuer https://token.actions.githubusercontent.com
-```
-
-and the image, with `cosign verify ghcr.io/vishisht16/syg:1.0.0` and the same
-two certificate flags, or `gh attestation verify oci://ghcr.io/vishisht16/syg:1.0.0`
-with the same `--repo` and `--signer-workflow`. Verifying offline, and what
-the provenance and the source statement say:
-[security](https://syg.vishisht.tech/security.html).
-
-`install.sh` checks the archive against the release's `SHA256SUMS`, and its
-signature when cosign 3 or newer is installed. setup-syg checks the checksum
-and the provenance.
-
-## Known vulnerabilities
-
-Each release carries `syg_1.0.0.openvex.json`, an [OpenVEX](https://openvex.dev)
-document that says what every advisory a scanner reports for Syg means for
-it, signed like the other files and attested for each archive, package and
-the image. A release is not published unless every advisory govulncheck
-finds has a statement made against the module version the release links.
-Scanners that read OpenVEX apply it, for example `trivy rootfs --vex
-syg_1.0.0.openvex.json .`, and `gh attestation verify` with `--predicate-type
-https://openvex.dev/ns/v0.2.0` checks it is the one the release built. How the
-statements are made and checked:
-[security](https://syg.vishisht.tech/security.html#known-vulnerabilities).
-
-## What Syg does not do
-
-Syg never applies anything to a cluster. `syg snapshot` is the only command
-that reads one, and it only reads; `check` and `build` need no network and no
-credentials.
+Every release is built, signed and attested by this repository's release
+workflow, and carries an [OpenVEX](https://openvex.dev) statement for every
+advisory a scanner reports for Syg. How to check a download, the image and the
+statements, online or offline:
+[security](https://syg.vishisht.tech/security.html#verifying-a-download).

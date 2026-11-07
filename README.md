@@ -35,21 +35,22 @@ autoscaler aimed at the wrong Deployment: Syg has no field in which to write
 them. Selectors, references and bindings are derived from names, and a name
 that does not resolve is an error at the line you wrote.
 
-**Checks that matter, which linters do not ship.** In a study of 48 real
-configurations, two relationship mistakes stood out for how often they occur:
+**Checks of decisions that fail together.** In a study of 48 real
+configurations, two relationship mistakes were common:
 
 - **`single-replica-budget`**: a disruption budget on a single replica. With
   `minAvailable 1` it blocks every node drain and cluster upgrade until someone
   forces it; with `maxUnavailable 1` it protects nothing.
-- **`shared-probe-endpoint`**: liveness and readiness on the same endpoint.
-  When a dependency slows down, every pod fails liveness at once, and the
-  kubelet restarts the whole service when it most needs to stay up.
+- **`shared-probe-endpoint`**: liveness and readiness on the same endpoint. If
+  the endpoint checks a dependency, an outage of the dependency fails every
+  pod's liveness probe at once, and the kubelet restarts every replica.
 
 Every finding names the line, says what will happen in production, and how to
 fix it. Change `replicas 3` to `replicas 1` above:
 
 ```console
 $ syg check shop
+…
 warning[single-replica-budget]: disruption budget on api, which runs a single replica
   --> shop/shop.syg:12:3
      |
@@ -62,6 +63,8 @@ warning[single-replica-budget]: disruption budget on api, which runs a single re
    = consequence: with one replica there is no non-disruptive eviction: `minAvailable 1` blocks every drain of the node it lands on, and `maxUnavailable 1` permits the eviction the budget was written to prevent, so the budget either stops all maintenance or does nothing
    = help: run more than one replica if this workload needs to survive node maintenance; if a single replica is correct, remove the budget and accept the restart
    = explain: syg explain single-replica-budget  (CHK-PDB-005)
+
+1 warning, 3 notes
 ```
 
 **It fits what you have.** `syg build` writes plain manifests, a Kustomize
@@ -80,14 +83,11 @@ $ curl -fsSL https://syg.vishisht.tech/install.sh | sh  # macOS, Linux
 
 In GitHub Actions, `uses: vishisht16/setup-syg@v1`; in other CI, the install
 script, or the image `ghcr.io/vishisht16/syg` where a step runs an image's own
-command. Every download is checksummed, signed, attested and comes with an
-SBOM: [security](https://syg.vishisht.tech/security.html) says how to verify
-them, and [install](https://syg.vishisht.tech/install.html) covers `.deb` and
-`.rpm` packages, shell completions and downloading by hand.
-
-A binary downloaded with a browser on macOS is quarantined; clear it with
-`xattr -d com.apple.quarantine ./syg`. Homebrew and the install script need
-nothing.
+command. Every archive and package is checksummed, signed and attested, and
+every archive and the image come with an SBOM:
+[security](https://syg.vishisht.tech/security.html) says how to verify them,
+and [install](https://syg.vishisht.tech/install.html) covers `.deb` and `.rpm`
+packages, shell completions and downloading by hand.
 
 ## Learn it
 
@@ -105,19 +105,10 @@ explains any finding offline.
 
 ## What Syg will not do
 
-These are out of scope by design, each to prevent a specific failure:
-
-1. **Deploying, applying, or mutating cluster state.** Syg is a compiler; delivery stays with the existing pipeline. *(Prevents: the adoption wall of "replace your GitOps".)*
-2. **Runtime or admission-time enforcement.** No webhook, no operator, no agent. *(Prevents: reimplementing the API server.)*
-3. **A general-purpose configuration or programming language.** No user functions, loops, or arbitrary expressions. *(Prevents: losing whole-graph analyzability, which is the entire value proposition.)*
-4. **Claiming undecidable properties.** No probe-timing, HPA-metric-fitness, eviction-risk, or secret-content judgments.
-5. **Unbounded whole-graph verification.** All claims are scoped to a declared closed world.
-6. **Simulating controllers or CRD semantics.** CRD support is declared-relationship-based only.
-7. **Cluster provisioning or infrastructure (Terraform's domain).** Syg describes workloads, not clusters or cloud resources.
-8. **Multi-cluster scheduling or placement decisions.**
-9. **Being first-of-its-kind.** Several checks exist in KubeLinter and Polaris today; Syg's claim is prevention-by-construction, source-located diagnostics, graph-level reasoning and explanation, not novelty.
-10. **Secret value management.** Syg declares keys and consumption shape; values belong to a secrets manager.
-11. **Displacing Helm/Kustomize as packaging formats.** Syg emits into them.
+Syg does not deploy, enforce at admission, provision infrastructure or manage
+secret values, and it is not a general configuration language. The
+[non-goals](https://syg.vishisht.tech/non-goals.html) list each, with the
+failure each refusal prevents.
 
 ## Licence, privacy, security
 
