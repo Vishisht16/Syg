@@ -55,8 +55,8 @@ This policy covers what Syg owns. It cannot authorize anything against
 GitHub, Vercel or PostHog, whose own policies apply. If you are unsure
 whether something is covered, ask first: syg@vishisht.tech.
 
-What was run against Syg before its release, what held, what broke and what
-has not been tested: [how Syg was tested](https://syg.vishisht.tech/testing.html).
+What Syg is tested against, and what it holds under:
+[how Syg is tested](https://syg.vishisht.tech/testing.html).
 To test what comes next before it is released, write to syg@vishisht.tech.
 
 ## What is covered

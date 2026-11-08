@@ -36,12 +36,13 @@ them. Selectors, references and bindings are derived from names, and a name
 that does not resolve is an error at the line you wrote.
 
 **Checks of decisions that fail together.** In a study of 48 real
-configurations, two relationship mistakes were common:
+configurations, two relationship mistakes are common:
 
-- **`single-replica-budget`**: a disruption budget on a single replica. With
-  `minAvailable 1` it blocks every node drain and cluster upgrade until someone
-  forces it; with `maxUnavailable 1` it protects nothing.
-- **`shared-probe-endpoint`**: liveness and readiness on the same endpoint. If
+- **A disruption budget on a single replica.** With `minAvailable 1` it blocks
+  every node drain and cluster upgrade until someone forces it
+  (`budget-unsatisfiable`, an error); with `maxUnavailable 1` it protects
+  nothing (`single-replica-budget`).
+- **Liveness and readiness on the same endpoint** (`shared-probe-endpoint`). If
   the endpoint checks a dependency, an outage of the dependency fails every
   pod's liveness probe at once, and the kubelet restarts every replica.
 
@@ -60,7 +61,7 @@ warning[single-replica-budget]: disruption budget on api, which runs a single re
     |
   5 |   replicas 1
     |   ^^^^^^^^^^ one replica here
-   = consequence: with one replica there is no non-disruptive eviction: `minAvailable 1` blocks every drain of the node it lands on, and `maxUnavailable 1` permits the eviction the budget was written to prevent, so the budget either stops all maintenance or does nothing
+   = consequence: with one replica there is no non-disruptive eviction: the budget permits the eviction it was written to prevent, so draining the node takes the only pod, as if there were no budget
    = help: run more than one replica if this workload needs to survive node maintenance; if a single replica is correct, remove the budget and accept the restart
    = explain: syg explain single-replica-budget  (CHK-PDB-005)
 
