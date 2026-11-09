@@ -227,6 +227,44 @@ jobs:
           path: logs/*.age
           retention-days: 14
 
+  # The packages that open a repository's files, and every way a module can
+  # point Syg outside its repository, under gVisor (hack/ci.sh gvisor): the
+  # runsc of Ubuntu 24.04, whose openat follows a directory link it is told
+  # not to, so that only Syg's own walk of each link keeps it inside.
+  gvisor:
+    needs: resolve
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment:
+      name: ci
+      deployment: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: check out the source
+        env:
+          CORE_READ_TOKEN: ${{ secrets.CORE_ACCESS_TOKEN }}
+          REF: ${{ needs.resolve.outputs.sha }}
+        run: bash hack/checkout-core.sh "$REF"
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: core/go.mod
+          cache: false
+      - name: install gVisor
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q runsc
+          runsc --version
+      - name: gVisor
+        run: bash hack/ci-run.sh gvisor bash hack/ci.sh gvisor
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && hashFiles('logs/*.age') != '' }}
+        with:
+          name: log-gvisor
+          path: logs/*.age
+          retention-days: 14
+
   # Whether what Syg is built with and tested against is still supported, and
   # current: Kubernetes, Go, Argo CD, the projects whose CRDs it relates, the
   # tools its tests and its release run, the runtimes and packages of the
@@ -303,7 +341,7 @@ jobs:
 
   # The commit status "ci" in syg-core: what its pull requests show.
   report:
-    needs: [resolve, test, lint, kind, scan, freshness, docs]
+    needs: [resolve, test, lint, kind, scan, gvisor, freshness, docs]
     if: ${{ always() && needs.resolve.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
